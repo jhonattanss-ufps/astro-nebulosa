@@ -1,0 +1,848 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0a1f">
+<meta name="description" content="Control por Bluetooth de las luces del astronauta: nebulosa, giro del disco y estrellas.">
+<title>Astro Nebulosa</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{
+    --bg:#0b0a1f; --bg2:#15123a; --card:rgba(255,255,255,.06); --card-b:rgba(255,255,255,.10);
+    --txt:#eef0ff; --txt2:#a9acd6; --acc:#8b7bff; --acc2:#4fd2ff; --ok:#4ade80; --warn:#fbbf24; --err:#f87171;
+    --radio:20px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;min-height:100%;background:var(--bg);color:var(--txt);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+  body{
+    background:
+      radial-gradient(1200px 600px at 110% -10%, rgba(155,92,255,.28), transparent 60%),
+      radial-gradient(900px 500px at -20% 30%, rgba(79,210,255,.16), transparent 60%),
+      radial-gradient(800px 600px at 50% 120%, rgba(255,79,216,.14), transparent 60%),
+      var(--bg);
+    background-attachment:fixed;
+  }
+  body::before{ /* polvo de estrellas de fondo */
+    content:"";position:fixed;inset:0;pointer-events:none;opacity:.55;
+    background-image:
+      radial-gradient(1px 1px at 20px 30px,#fff,transparent),
+      radial-gradient(1px 1px at 120px 80px,#cfd6ff,transparent),
+      radial-gradient(1.5px 1.5px at 200px 150px,#fff,transparent),
+      radial-gradient(1px 1px at 60px 190px,#e0d4ff,transparent),
+      radial-gradient(1px 1px at 260px 40px,#fff,transparent);
+    background-size:300px 220px;animation:titila 6s ease-in-out infinite alternate;
+  }
+  @keyframes titila{from{opacity:.35}to{opacity:.7}}
+  button{font:inherit;color:inherit}
+  [hidden]{display:none!important}
+
+  .app{max-width:520px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));position:relative}
+  .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .brand{display:flex;align-items:center;gap:10px}
+  .logo{font-size:34px;filter:drop-shadow(0 0 10px rgba(139,123,255,.6))}
+  .brand h1{font-size:20px;margin:0;letter-spacing:.3px}
+  .brand small{color:var(--txt2);font-size:12.5px}
+  .icon-btn{background:var(--card);border:1px solid var(--card-b);width:44px;height:44px;border-radius:14px;font-size:20px;cursor:pointer}
+
+  /* ---------- Pantalla de inicio ---------- */
+  #pantallaInicio{text-align:center;padding-top:18px}
+  .hero-astro{font-size:120px;line-height:1;margin:10px 0 4px;animation:flota 5s ease-in-out infinite;
+    filter:drop-shadow(0 10px 30px rgba(139,123,255,.55))}
+  @keyframes flota{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-14px) rotate(4deg)}}
+  #pantallaInicio h2{font-size:26px;margin:14px 0 6px}
+  #pantallaInicio p{color:var(--txt2);line-height:1.5;margin:0 auto 22px;max-width:340px}
+  .btn-primary{display:block;width:100%;max-width:340px;margin:0 auto 12px;padding:16px 20px;border:0;border-radius:18px;cursor:pointer;
+    font-weight:700;font-size:17px;color:#fff;background:linear-gradient(135deg,#9b5cff,#4f7bff 60%,#4fd2ff);
+    box-shadow:0 10px 30px rgba(110,90,255,.45)}
+  .btn-primary:active{transform:scale(.98)}
+  .btn-primary:disabled{opacity:.6}
+  .btn-ghost{display:block;width:100%;max-width:340px;margin:0 auto;padding:14px 20px;border-radius:18px;cursor:pointer;
+    background:transparent;border:1px solid var(--card-b);color:var(--txt);font-weight:600}
+  .aviso{background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.35);color:#fde68a;border-radius:14px;padding:12px 14px;
+    font-size:14px;text-align:left;max-width:340px;margin:18px auto 0!important}
+  .pasos{text-align:left;color:var(--txt2);font-size:14px;line-height:1.6;max-width:340px;margin:26px auto 0;padding-left:20px}
+
+  /* ---------- Pantalla de control ---------- */
+  .barra-conexion{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--txt2);margin-bottom:10px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok)}
+  .dot.warn{background:var(--warn);box-shadow:0 0 10px var(--warn);animation:parpadeo 1s infinite}
+  .dot.demo{background:var(--acc2);box-shadow:0 0 10px var(--acc2)}
+  @keyframes parpadeo{50%{opacity:.3}}
+  .link{margin-left:auto;background:none;border:0;color:var(--acc2);font-size:13.5px;cursor:pointer;padding:6px}
+
+  .preview-wrap{position:relative;aspect-ratio:1/1;width:100%;max-width:360px;margin:0 auto;border-radius:50%}
+  #preview{width:100%;height:100%;display:block}
+  .preview-off{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;
+    color:var(--txt2);font-size:15px;pointer-events:none;transition:opacity .6s}
+  .preview-off span{font-size:44px;opacity:.8}
+
+  .power-row{display:flex;align-items:center;gap:16px;margin:14px 0 18px;padding:14px 16px;border-radius:var(--radio);
+    background:var(--card);border:1px solid var(--card-b)}
+  .power{width:72px;height:72px;flex:none;border-radius:50%;border:2px solid rgba(255,255,255,.15);cursor:pointer;
+    background:radial-gradient(circle at 35% 30%,#2a2660,#141130);display:flex;align-items:center;justify-content:center;
+    transition:all .35s}
+  .power svg{width:32px;height:32px;stroke:#8a8dbb;transition:stroke .35s}
+  .power[aria-pressed="true"]{border-color:rgba(139,123,255,.9);
+    background:radial-gradient(circle at 35% 30%,#a48bff,#5b45e0 60%,#3a2bb0);box-shadow:0 0 30px rgba(139,123,255,.7),inset 0 0 18px rgba(255,255,255,.25)}
+  .power[aria-pressed="true"] svg{stroke:#fff}
+  .power:active{transform:scale(.95)}
+  .power-label{font-size:19px;font-weight:700}
+  .power-sub{color:var(--txt2);font-size:13.5px;margin-top:2px}
+
+  .card{background:var(--card);border:1px solid var(--card-b);border-radius:var(--radio);padding:16px;margin-bottom:14px;transition:opacity .3s}
+  .card.off{opacity:.42}
+  .card.off .ctrl{pointer-events:none}
+  .card-h{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+  .card-ico{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:21px;flex:none}
+  .card-h h3{margin:0;font-size:16.5px}
+  .card-h p{margin:2px 0 0;color:var(--txt2);font-size:12.5px}
+  .card-h .switch{margin-left:auto}
+  .fila{margin-top:16px}
+  .fila-t{display:flex;justify-content:space-between;align-items:baseline;font-size:13.5px;color:var(--txt2);margin-bottom:8px}
+  .fila-t b{color:var(--txt);font-weight:600}
+
+  /* switch */
+  .switch{position:relative;width:54px;height:32px;flex:none;border-radius:20px;border:0;cursor:pointer;background:#2b2952;transition:background .25s}
+  .switch::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:#c9cbf0;transition:all .25s}
+  .switch[aria-checked="true"]{background:var(--sw,#8b7bff)}
+  .switch[aria-checked="true"]::after{left:26px;background:#fff}
+
+  /* segmentado */
+  .seg{display:flex;background:rgba(0,0,0,.25);border-radius:14px;padding:4px;gap:4px}
+  .seg button{flex:1;padding:10px 4px;border:0;border-radius:11px;background:transparent;color:var(--txt2);font-size:13px;font-weight:600;cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;gap:2px;transition:all .2s}
+  .seg button .e{font-size:17px}
+  .seg button[aria-pressed="true"]{background:var(--seg,#8b7bff);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+
+  /* slider */
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;cursor:pointer;margin:0}
+  input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:6px;
+    background:linear-gradient(90deg,var(--c1,#8b7bff),var(--c2,#4fd2ff)) 0/var(--p,50%) 100% no-repeat,#2b2952}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;margin-top:-8px;background:#fff;
+    box-shadow:0 0 0 4px rgba(255,255,255,.15),0 2px 8px rgba(0,0,0,.4)}
+  input[type=range]::-moz-range-track{height:10px;border-radius:6px;background:#2b2952}
+  input[type=range]::-moz-range-progress{height:10px;border-radius:6px;background:linear-gradient(90deg,var(--c1,#8b7bff),var(--c2,#4fd2ff))}
+  input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:#fff}
+
+  /* LEDs */
+  .leds{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .led{aspect-ratio:1/1;border-radius:50%;border:2px solid rgba(255,255,255,.12);cursor:pointer;background:#1b1940;
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;color:rgba(255,255,255,.55);transition:all .3s}
+  .led.on{background:radial-gradient(circle at 35% 30%,#fff 0,var(--lc) 35%,color-mix(in srgb,var(--lc) 60%,#000) 100%);
+    border-color:var(--lc);color:#fff;box-shadow:0 0 22px var(--lc),0 0 6px var(--lc);text-shadow:0 1px 3px rgba(0,0,0,.6)}
+  .ayuda{color:var(--txt2);font-size:12.5px;margin:10px 0 0;line-height:1.45}
+
+  /* escenas */
+  .escenas{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .escena{border:1px solid var(--card-b);border-radius:16px;padding:12px 6px;cursor:pointer;text-align:center;
+    background:linear-gradient(160deg,var(--g1),var(--g2));transition:transform .15s}
+  .escena:active{transform:scale(.95)}
+  .escena .e{font-size:26px;display:block;margin-bottom:4px}
+  .escena .n{font-size:12.5px;font-weight:700;line-height:1.2}
+
+  /* hoja de ajustes */
+  .sheet{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:rgba(5,4,20,.6);backdrop-filter:blur(4px)}
+  .sheet-in{width:100%;max-width:520px;background:#17143a;border-radius:24px 24px 0 0;padding:18px 18px calc(24px + env(safe-area-inset-bottom));
+    border:1px solid var(--card-b);animation:sube .25s ease-out;max-height:85vh;overflow:auto}
+  @keyframes sube{from{transform:translateY(40px);opacity:0}}
+  .sheet h3{margin:0 0 4px}
+  .sheet .asa{width:44px;height:5px;border-radius:3px;background:rgba(255,255,255,.2);margin:0 auto 14px}
+  .colores{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:14px 0}
+  .colores label{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:var(--txt2)}
+  .colores input{width:48px;height:48px;border:0;border-radius:50%;padding:0;background:none;cursor:pointer}
+  .colores input::-webkit-color-swatch-wrapper{padding:0}
+  .colores input::-webkit-color-swatch{border:2px solid rgba(255,255,255,.25);border-radius:50%}
+  .sheet .nota{color:var(--txt2);font-size:13px;line-height:1.5}
+
+  #toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(30px);opacity:0;z-index:30;
+    background:#26225a;border:1px solid var(--card-b);padding:12px 18px;border-radius:14px;font-size:14px;transition:all .3s;pointer-events:none;
+    max-width:90vw;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+  #toast.ver{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  @media (prefers-reduced-motion:reduce){ .hero-astro,body::before{animation:none} }
+</style>
+</head>
+<body>
+<main class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🧑‍🚀</span>
+      <div><h1>Astro Nebulosa</h1><small>Nebulosa · Disco · Estrellas</small></div>
+    </div>
+    <button id="btnAjustes" class="icon-btn" aria-label="Ajustes">⚙️</button>
+  </header>
+
+  <!-- ================= INICIO ================= -->
+  <section id="pantallaInicio">
+    <div class="hero-astro" aria-hidden="true">🧑‍🚀</div>
+    <h2>¡Hola, explorador!</h2>
+    <p>Conecta tu astronauta para pintar la nebulosa, hacer girar el disco y encender las estrellas.</p>
+    <button id="btnConectar" class="btn-primary">🔵 Conectar por Bluetooth</button>
+    <button id="btnDemo" class="btn-ghost">✨ Probar en modo demo</button>
+    <p id="avisoSoporte" class="aviso" hidden></p>
+    <ol class="pasos">
+      <li>Conecta el astronauta a la corriente.</li>
+      <li>Activa el Bluetooth (y la ubicación, si Android la pide).</li>
+      <li>Toca <b>Conectar</b> y elige <b>Astronauta</b> en la lista.</li>
+    </ol>
+  </section>
+
+  <!-- ================= CONTROL ================= -->
+  <section id="pantallaControl" hidden>
+    <div class="barra-conexion">
+      <span id="dotConexion" class="dot"></span><span id="txtConexion">Conectado</span>
+      <button id="btnDesconectar" class="link">Desconectar</button>
+    </div>
+
+    <div class="preview-wrap">
+      <canvas id="preview" aria-label="Vista previa de la proyección"></canvas>
+      <div id="previewApagado" class="preview-off"><span>🌙</span>El astronauta está descansando</div>
+    </div>
+
+    <div class="power-row">
+      <button id="btnPower" class="power" aria-pressed="false" aria-label="Encender o apagar">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>
+      </button>
+      <div>
+        <div id="txtPower" class="power-label">Apagado</div>
+        <div id="txtResumen" class="power-sub">Toca el botón para encender</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h">
+        <div class="card-ico" style="background:rgba(251,191,36,.15)">🎬</div>
+        <div><h3>Escenas</h3><p>Un toque y listo</p></div>
+      </div>
+      <div id="escenas" class="escenas"></div>
+    </div>
+
+    <div class="card" id="cardNebulosa">
+      <div class="card-h">
+        <div class="card-ico" style="background:rgba(255,79,216,.15)">🌌</div>
+        <div><h3>Nebulosa</h3><p>Los 4 LEDs de colores</p></div>
+      </div>
+      <div class="ctrl">
+        <div class="seg" style="--seg:#c04fff">
+          <button data-modo="1" aria-pressed="true"><span class="e">🔄</span>Automática</button>
+          <button data-modo="0" aria-pressed="false"><span class="e">🎨</span>Manual</button>
+        </div>
+        <div class="fila">
+          <div class="leds" id="leds"></div>
+          <p class="ayuda" id="ayudaLeds">En automática las combinaciones cambian solas. Toca un LED para pasar a manual.</p>
+        </div>
+        <div class="fila">
+          <div class="fila-t"><span>☀️ Brillo</span><b id="valLbr">50%</b></div>
+          <input type="range" id="rngLbr" min="0" max="255" step="1" style="--c1:#9b5cff;--c2:#ff4fd8">
+        </div>
+        <div class="fila" id="filaAdl">
+          <div class="fila-t"><span>⏱️ Cambia cada</span><b id="valAdl">2,0 s</b></div>
+          <input type="range" id="rngAdl" min="5" max="100" step="1" style="--c1:#4fd2ff;--c2:#9b5cff">
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="cardMotor">
+      <div class="card-h">
+        <div class="card-ico" style="background:rgba(79,210,255,.15)">💿</div>
+        <div><h3>Giro del disco</h3><p>Mueve la nebulosa</p></div>
+        <button class="switch ctrl" id="swMot" role="switch" aria-checked="false" aria-label="Motor" style="--sw:#38bdf8"></button>
+      </div>
+      <div class="ctrl">
+        <div class="seg" id="segMlv" style="--seg:#0ea5e9">
+          <button data-v="0"><span class="e">🐢</span>Lento</button>
+          <button data-v="1"><span class="e">🚶</span>Medio</button>
+          <button data-v="2"><span class="e">🏃</span>Rápido</button>
+          <button data-v="3"><span class="e">🚀</span>Turbo</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="cardEstrellas">
+      <div class="card-h">
+        <div class="card-ico" style="background:rgba(74,222,128,.15)">✨</div>
+        <div><h3>Estrellas</h3><p>Proyección del láser</p></div>
+        <button class="switch ctrl" id="swLas" role="switch" aria-checked="false" aria-label="Láser" style="--sw:#22c55e"></button>
+      </div>
+      <div class="ctrl">
+        <div class="fila-t"><span>💫 Parpadeo</span></div>
+        <div class="seg" id="segLbl" style="--seg:#16a34a">
+          <button data-v="0"><span class="e">⭐</span>Fijas</button>
+          <button data-v="1"><span class="e">🌙</span>Lento</button>
+          <button data-v="2"><span class="e">🌟</span>Medio</button>
+          <button data-v="3"><span class="e">⚡</span>Rápido</button>
+          <button data-v="4"><span class="e">🎇</span>Destello</button>
+        </div>
+        <div class="fila">
+          <div class="fila-t"><span>☀️ Brillo</span><b id="valLsb">50%</b></div>
+          <input type="range" id="rngLsb" min="0" max="255" step="1" style="--c1:#16a34a;--c2:#a3ff7d">
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ================= AJUSTES ================= -->
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-in" role="dialog" aria-label="Ajustes">
+    <div class="asa"></div>
+    <h3>🎨 Colores de la vista previa</h3>
+    <p class="nota">Ajústalos para que la animación se parezca a los LEDs y al láser reales.</p>
+    <div class="colores" id="colores"></div>
+    <button id="btnColoresDef" class="btn-ghost" style="max-width:none">Restaurar colores</button>
+    <h3 style="margin-top:22px">ℹ️ Acerca de</h3>
+    <p class="nota">Astro Nebulosa v1.0 · Bluetooth LE con el ESP32 «Astronauta».<br>
+      Funciona en Google Chrome para Android. El mando IR y el pulsador siguen funcionando a la vez que la app.</p>
+    <button id="btnCerrarSheet" class="btn-primary" style="max-width:none;margin-top:18px">Listo</button>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   PROTOCOLO (debe coincidir con el firmware)
+   ===================================================================== */
+const UUID_SVC = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const UUID_RX  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+const UUID_TX  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const OP = { PWR:0x01, MOT:0x02, MLV:0x03, LBR:0x04, MSK:0x05, AUTO:0x06, ADL:0x07,
+             LAS:0x08, LSB:0x09, LBL:0x0A, SET:0x10, GET:0x20, ESTADO:0x53 };
+const PERIODO_BLINK = [0, 1000, 500, 250, 100];
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const vibrar = () => { try { navigator.vibrate && navigator.vibrate(8); } catch (_) {} };
+
+/* =====================================================================
+   ESTADO
+   ===================================================================== */
+const estado = { pwr:0, mot:0, mlv:2, lbr:128, msk:0, auto:1, step:1, las:0, lsb:128, lbl:0, adl:20 };
+const tocado = {};            // campo -> instante del último cambio local
+const GRACIA_MS = 700;        // ignora el eco del dispositivo durante este tiempo
+let modo = null;              // 'ble' | 'demo' | null
+const cx = { device:null, rx:null, tx:null, manual:false };
+
+function tocar(...campos){ const t = performance.now(); campos.forEach(c => tocado[c] = t); }
+
+/* =====================================================================
+   COLORES (vista previa)
+   ===================================================================== */
+const COLORES_DEF = ['#ff4fd8', '#4fd2ff', '#9b5cff', '#4f7bff', '#7dffa0'];
+let colores = cargarColores();
+function cargarColores(){
+  try { const c = JSON.parse(localStorage.getItem('astro.colores')); if (Array.isArray(c) && c.length === 5) return c; } catch (_) {}
+  return [...COLORES_DEF];
+}
+function guardarColores(){ try { localStorage.setItem('astro.colores', JSON.stringify(colores)); } catch (_) {} }
+
+/* =====================================================================
+   TRANSPORTE: cola de escritura (una operación GATT a la vez).
+   Los mensajes con la misma clave se fusionan: al arrastrar un slider
+   solo se envía el valor más reciente.
+   ===================================================================== */
+const pendientes = new Map();
+let escribiendo = false;
+
+function enviar(bytes, clave){
+  pendientes.set(clave ?? Symbol(), Uint8Array.from(bytes));
+  bombear();
+}
+async function bombear(){
+  if (escribiendo) return;
+  escribiendo = true;
+  try {
+    while (pendientes.size) {
+      const [k, v] = pendientes.entries().next().value;
+      pendientes.delete(k);
+      if (modo === 'demo') { sim.recibir(v); continue; }
+      if (!cx.rx) { pendientes.clear(); break; }
+      try {
+        if (cx.rx.writeValueWithResponse) await cx.rx.writeValueWithResponse(v);
+        else await cx.rx.writeValue(v);
+      } catch (e) { console.warn('Error al escribir', e); }
+    }
+  } finally { escribiendo = false; }
+}
+const cmd = (op, val) => enviar([op, val], op);
+
+function recibirEstado(dv){
+  if (dv.byteLength < 12 || dv.getUint8(0) !== OP.ESTADO) return;
+  const b = i => dv.getUint8(i);
+  const nuevo = { pwr:b(1), mot:b(2), mlv:b(3), lbr:b(4), msk:b(5), auto:b(6), step:b(7),
+                  las:b(8), lsb:b(9), lbl:b(10), adl:b(11) };
+  const ahora = performance.now();
+  for (const k in nuevo) {
+    if (tocado[k] && ahora - tocado[k] < GRACIA_MS) continue;
+    estado[k] = nuevo[k];
+  }
+  render();
+}
+
+/* =====================================================================
+   BLUETOOTH
+   ===================================================================== */
+const espera = ms => new Promise(r => setTimeout(r, ms));
+
+async function conectarBLE(){
+  if (!navigator.bluetooth) { toast('Este navegador no tiene Bluetooth web. Usa Chrome en Android.'); return; }
+  const btn = $('#btnConectar');
+  btn.disabled = true; btn.textContent = '🔍 Buscando…';
+  try {
+    const device = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [UUID_SVC] }, { namePrefix: 'Astronauta' }],
+      optionalServices: [UUID_SVC]
+    });
+    cx.device = device; cx.manual = false;
+    device.addEventListener('gattserverdisconnected', alDesconectar);
+    btn.textContent = '🔗 Conectando…';
+    await abrirGatt();
+    modo = 'ble';
+    mostrarControl();
+    setConexion('ok', 'Conectado a ' + (device.name || 'Astronauta'));
+    toast('¡Conectado! 🚀');
+  } catch (e) {
+    if (e && e.name !== 'NotFoundError') toast('No se pudo conectar: ' + (e.message || e));
+    if (cx.device && cx.device.gatt.connected) cx.device.gatt.disconnect();
+  } finally {
+    btn.disabled = false; btn.textContent = '🔵 Conectar por Bluetooth';
+  }
+}
+
+async function abrirGatt(){
+  const server = await cx.device.gatt.connect();
+  const svc = await server.getPrimaryService(UUID_SVC);
+  cx.rx = await svc.getCharacteristic(UUID_RX);
+  cx.tx = await svc.getCharacteristic(UUID_TX);
+  cx.tx.addEventListener('characteristicvaluechanged', e => recibirEstado(e.target.value));
+  await cx.tx.startNotifications();
+  enviar([OP.GET]);
+}
+
+async function alDesconectar(){
+  cx.rx = cx.tx = null;
+  if (cx.manual || modo !== 'ble') return;
+  for (let i = 1; i <= 5; i++) {
+    setConexion('warn', `Reconectando… (intento ${i} de 5)`);
+    await espera(800 * i);
+    if (cx.manual || modo !== 'ble') return;
+    try { await abrirGatt(); setConexion('ok', 'Conectado a ' + (cx.device.name || 'Astronauta')); toast('Reconectado ✅'); return; }
+    catch (_) {}
+  }
+  toast('Se perdió la conexión con el astronauta');
+  volverInicio();
+}
+
+function desconectar(){
+  if (modo === 'ble') {
+    cx.manual = true;
+    if (cx.device && cx.device.gatt.connected) cx.device.gatt.disconnect();
+  }
+  if (modo === 'demo') sim.detener();
+  volverInicio();
+}
+
+/* =====================================================================
+   SIMULADOR (modo demo): replica la lógica del firmware
+   ===================================================================== */
+const sim = {
+  st: { pwr:0, mot:1, mlv:1, lbr:180, msk:5, auto:1, step:1, las:1, lsb:200, lbl:0, adl:20 },
+  t: 0, timer: null,
+  iniciar(){ this.t = performance.now(); this.timer = setInterval(() => this.tick(), 100); this.notificar(); },
+  detener(){ clearInterval(this.timer); this.timer = null; },
+  tick(){
+    const s = this.st;
+    if (s.pwr && s.auto && performance.now() - this.t >= s.adl * 100) {
+      this.t = performance.now(); s.step = s.step >= 15 ? 1 : s.step + 1; this.notificar();
+    }
+  },
+  recibir(b){
+    const s = this.st, op = b[0], v = b[1];
+    const lim = (x, a, z) => Math.min(z, Math.max(a, x));
+    if (op === OP.GET) return this.notificar();
+    if (op === OP.SET && b.length >= 11) {
+      Object.assign(s, { mot:b[2]?1:0, mlv:lim(b[3],0,3), lbr:b[4], msk:b[5]&15, las:b[8]?1:0, lsb:b[9], lbl:lim(b[10],0,4), adl:lim(b[7],5,100) });
+      if (b[6] && !s.auto) { s.step = 1; this.t = performance.now(); }
+      s.auto = b[6] ? 1 : 0;
+      if (b[1] && !s.pwr) { s.step = 1; this.t = performance.now(); }
+      s.pwr = b[1] ? 1 : 0;
+      return this.notificar();
+    }
+    if (op === OP.PWR) { if (v && !s.pwr) { s.step = 1; this.t = performance.now(); } s.pwr = v ? 1 : 0; return this.notificar(); }
+    if (!s.pwr) return this.notificar();
+    switch (op) {
+      case OP.MOT: s.mot = v ? 1 : 0; break;
+      case OP.MLV: s.mlv = lim(v, 0, 3); break;
+      case OP.LBR: s.lbr = v; break;
+      case OP.MSK: s.auto = 0; s.msk = v & 15; break;
+      case OP.AUTO:
+        if (v && !s.auto) { s.auto = 1; s.step = 1; this.t = performance.now(); }
+        else if (!v && s.auto) { s.auto = 0; s.msk = s.step; }
+        break;
+      case OP.ADL: s.adl = lim(v, 5, 100); break;
+      case OP.LAS: s.las = v ? 1 : 0; break;
+      case OP.LSB: s.lsb = v; break;
+      case OP.LBL: s.lbl = lim(v, 0, 4); break;
+    }
+    this.notificar();
+  },
+  notificar(){
+    const s = this.st;
+    const p = new Uint8Array([OP.ESTADO, s.pwr, s.mot, s.mlv, s.lbr, s.msk, s.auto, s.step, s.las, s.lsb, s.lbl, s.adl]);
+    setTimeout(() => recibirEstado(new DataView(p.buffer)), 40);  // simula la latencia BLE
+  }
+};
+
+function iniciarDemo(){
+  modo = 'demo';
+  mostrarControl();
+  setConexion('demo', 'Modo demo (sin astronauta)');
+  sim.iniciar();
+  toast('Modo demo: prueba todo sin la placa ✨');
+}
+
+/* =====================================================================
+   ESCENAS  [pwr, mot, mlv, lbr, msk, auto, adl, las, lsb, lbl]
+   ===================================================================== */
+const ESCENAS = [
+  { n:'Dulces sueños',   e:'🌙', g:['#2a1f5c','#151133'], v:[1,1,0, 45,15,0,20,1, 35,0] },
+  { n:'Viaje galáctico', e:'🚀', g:['#3b1d6e','#1b1450'], v:[1,1,1,170, 0,1,25,1,160,0] },
+  { n:'Hiperespacio',    e:'⚡', g:['#4a1a6b','#0f2a5c'], v:[1,1,3,255, 0,1, 5,1,255,4] },
+  { n:'Lluvia de estrellas', e:'🌠', g:['#123b3a','#0e1f3d'], v:[1,0,0, 30, 1,0,20,1,230,2] },
+  { n:'Nebulosa serena', e:'🌌', g:['#3d1650','#1a1440'], v:[1,1,1,140,15,0,20,0,128,0] },
+  { n:'Fiesta cósmica',  e:'🎉', g:['#5a1a4a','#2a1060'], v:[1,1,2,255, 0,1, 8,1,255,3] },
+];
+
+function aplicarEscena(sc){
+  vibrar();
+  const [pwr, mot, mlv, lbr, msk, auto, adl, las, lsb, lbl] = sc.v;
+  if (auto && !estado.auto) estado.step = 1;
+  Object.assign(estado, { pwr, mot, mlv, lbr, msk, auto, adl, las, lsb, lbl });
+  tocar('pwr','mot','mlv','lbr','msk','auto','adl','las','lsb','lbl');
+  enviar([OP.SET, ...sc.v], 'SET');
+  render();
+  toast(sc.e + ' ' + sc.n);
+}
+
+/* =====================================================================
+   INTERFAZ
+   ===================================================================== */
+function construirUI(){
+  // Escenas
+  const cont = $('#escenas');
+  ESCENAS.forEach(sc => {
+    const b = document.createElement('button');
+    b.className = 'escena';
+    b.style.setProperty('--g1', sc.g[0]); b.style.setProperty('--g2', sc.g[1]);
+    b.innerHTML = `<span class="e">${sc.e}</span><span class="n">${sc.n}</span>`;
+    b.onclick = () => aplicarEscena(sc);
+    cont.appendChild(b);
+  });
+
+  // LEDs
+  const leds = $('#leds');
+  for (let i = 0; i < 4; i++) {
+    const b = document.createElement('button');
+    b.className = 'led'; b.textContent = i + 1; b.setAttribute('aria-label', 'LED ' + (i + 1));
+    b.onclick = () => {
+      vibrar();
+      const base = estado.auto ? estado.step : estado.msk;
+      estado.msk = base ^ (1 << i); estado.auto = 0;
+      tocar('msk', 'auto');
+      cmd(OP.MSK, estado.msk);
+      render();
+    };
+    leds.appendChild(b);
+  }
+
+  // Encendido
+  $('#btnPower').onclick = () => {
+    vibrar();
+    estado.pwr = estado.pwr ? 0 : 1;
+    if (estado.pwr) estado.step = 1;
+    tocar('pwr'); cmd(OP.PWR, estado.pwr); render();
+  };
+
+  // Modo nebulosa
+  $$('[data-modo]').forEach(b => b.onclick = () => {
+    vibrar();
+    const a = +b.dataset.modo;
+    if (a === estado.auto) return;
+    if (a) estado.step = 1; else estado.msk = estado.step;
+    estado.auto = a; tocar('auto', 'msk'); cmd(OP.AUTO, a); render();
+  });
+
+  // Sliders
+  slider('#rngLbr', 'lbr', OP.LBR);
+  slider('#rngLsb', 'lsb', OP.LSB);
+  slider('#rngAdl', 'adl', OP.ADL);
+
+  // Motor
+  $('#swMot').onclick = () => { vibrar(); estado.mot ^= 1; tocar('mot'); cmd(OP.MOT, estado.mot); render(); };
+  $$('#segMlv button').forEach(b => b.onclick = () => {
+    vibrar();
+    estado.mlv = +b.dataset.v; tocar('mlv'); cmd(OP.MLV, estado.mlv);
+    if (!estado.mot) { estado.mot = 1; tocar('mot'); cmd(OP.MOT, 1); }  // elegir velocidad arranca el disco
+    render();
+  });
+
+  // Estrellas
+  $('#swLas').onclick = () => { vibrar(); estado.las ^= 1; tocar('las'); cmd(OP.LAS, estado.las); render(); };
+  $$('#segLbl button').forEach(b => b.onclick = () => {
+    vibrar();
+    estado.lbl = +b.dataset.v; tocar('lbl'); cmd(OP.LBL, estado.lbl);
+    if (!estado.las) { estado.las = 1; tocar('las'); cmd(OP.LAS, 1); }
+    render();
+  });
+
+  // Navegación
+  $('#btnConectar').onclick = conectarBLE;
+  $('#btnDemo').onclick = iniciarDemo;
+  $('#btnDesconectar').onclick = desconectar;
+  $('#btnAjustes').onclick = abrirAjustes;
+  $('#btnCerrarSheet').onclick = cerrarAjustes;
+  $('#sheet').onclick = e => { if (e.target.id === 'sheet') cerrarAjustes(); };
+  $('#btnColoresDef').onclick = () => { colores = [...COLORES_DEF]; guardarColores(); construirColores(); render(); };
+  construirColores();
+
+  // Soporte del navegador
+  const aviso = $('#avisoSoporte');
+  if (!window.isSecureContext) {
+    aviso.innerHTML = '⚠️ El Bluetooth web solo funciona si la página se abre por <b>https</b>. Publica la app (por ejemplo en GitHub Pages). Mientras tanto puedes usar el modo demo.';
+    aviso.hidden = false; $('#btnConectar').disabled = true;
+  } else if (!navigator.bluetooth) {
+    aviso.innerHTML = '⚠️ Este navegador no admite Bluetooth web. Abre la app en <b>Google Chrome para Android</b>. Mientras tanto puedes usar el modo demo.';
+    aviso.hidden = false; $('#btnConectar').disabled = true;
+  }
+}
+
+function slider(sel, campo, op){
+  const el = $(sel);
+  el.addEventListener('input', () => {
+    estado[campo] = +el.value; tocar(campo);
+    cmd(op, estado[campo]);
+    pintarSlider(el); textosSliders();
+  });
+  el.addEventListener('change', vibrar);
+}
+function pintarSlider(el){
+  const p = (el.value - el.min) / (el.max - el.min) * 100;
+  el.style.setProperty('--p', p + '%');
+}
+const pct = v => Math.round(v / 255 * 100) + '%';
+function textosSliders(){
+  $('#valLbr').textContent = pct(estado.lbr);
+  $('#valLsb').textContent = pct(estado.lsb);
+  $('#valAdl').textContent = (estado.adl / 10).toFixed(1).replace('.', ',') + ' s';
+}
+
+const NOMBRE_VEL = ['lento', 'medio', 'rápido', 'turbo'];
+const NOMBRE_BLINK = ['fijas', 'parpadeo lento', 'parpadeo medio', 'parpadeo rápido', 'destellos'];
+
+function render(){
+  const on = !!estado.pwr;
+  $('#btnPower').setAttribute('aria-pressed', on);
+  $('#txtPower').textContent = on ? 'Encendido' : 'Apagado';
+  $('#previewApagado').style.opacity = on ? 0 : 1;
+
+  if (on) {
+    const partes = [];
+    partes.push(estado.auto ? 'nebulosa automática' : 'nebulosa manual');
+    partes.push(estado.mot ? 'disco ' + NOMBRE_VEL[estado.mlv] : 'disco quieto');
+    partes.push(estado.las ? 'estrellas ' + NOMBRE_BLINK[estado.lbl] : 'sin estrellas');
+    const t = partes.join(' · ');
+    $('#txtResumen').textContent = t.charAt(0).toUpperCase() + t.slice(1);
+  } else {
+    $('#txtResumen').textContent = 'Toca el botón para encender';
+  }
+
+  ['#cardNebulosa', '#cardMotor', '#cardEstrellas'].forEach(s => $(s).classList.toggle('off', !on));
+
+  // Nebulosa
+  $$('[data-modo]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.modo === estado.auto));
+  const mascara = estado.auto ? estado.step : estado.msk;
+  $$('#leds .led').forEach((b, i) => {
+    b.style.setProperty('--lc', colores[i]);
+    b.classList.toggle('on', on && !!(mascara & (1 << i)));
+  });
+  $('#ayudaLeds').textContent = estado.auto
+    ? 'Las combinaciones cambian solas. Toca un LED para pasar a manual.'
+    : 'Toca cada LED para encenderlo o apagarlo.';
+  $('#filaAdl').hidden = !estado.auto;
+
+  // Sliders: `estado` ya ignora los ecos viejos mientras se arrastra (ver recibirEstado)
+  [['#rngLbr','lbr'], ['#rngLsb','lsb'], ['#rngAdl','adl']].forEach(([s, c]) => {
+    const el = $(s);
+    if (+el.value !== estado[c]) el.value = estado[c];
+    pintarSlider(el);
+  });
+  textosSliders();
+
+  // Motor
+  $('#swMot').setAttribute('aria-checked', !!estado.mot);
+  $$('#segMlv button').forEach(b => b.setAttribute('aria-pressed', !!estado.mot && +b.dataset.v === estado.mlv));
+
+  // Estrellas
+  $('#swLas').setAttribute('aria-checked', !!estado.las);
+  $$('#segLbl button').forEach(b => b.setAttribute('aria-pressed', !!estado.las && +b.dataset.v === estado.lbl));
+}
+
+function mostrarControl(){
+  $('#pantallaInicio').hidden = true;
+  $('#pantallaControl').hidden = false;
+  render();
+}
+function volverInicio(){
+  modo = null;
+  cx.rx = cx.tx = null;
+  pendientes.clear();
+  $('#pantallaControl').hidden = true;
+  $('#pantallaInicio').hidden = false;
+}
+function setConexion(tipo, texto){
+  $('#dotConexion').className = 'dot' + (tipo === 'ok' ? '' : ' ' + tipo);
+  $('#txtConexion').textContent = texto;
+}
+
+let toastTimer;
+function toast(t){
+  const el = $('#toast'); el.textContent = t; el.classList.add('ver');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('ver'), 2600);
+}
+
+function construirColores(){
+  const c = $('#colores'); c.innerHTML = '';
+  const nombres = ['LED 1', 'LED 2', 'LED 3', 'LED 4', 'Láser'];
+  nombres.forEach((n, i) => {
+    const l = document.createElement('label');
+    l.innerHTML = `<input type="color" value="${colores[i]}" aria-label="Color ${n}">${n}`;
+    l.querySelector('input').oninput = e => { colores[i] = e.target.value; guardarColores(); render(); };
+    c.appendChild(l);
+  });
+}
+function abrirAjustes(){ $('#sheet').hidden = false; }
+function cerrarAjustes(){ $('#sheet').hidden = true; }
+
+/* =====================================================================
+   VISTA PREVIA ANIMADA (disco con nebulosa + estrellas fijas)
+   ===================================================================== */
+const canvas = $('#preview');
+const ctx = canvas.getContext('2d');
+const VEL_DISCO = [0.18, 0.4, 0.8, 1.5];          // rad/s por nivel de motor
+const vis = { ang:0, vel:0, led:[0,0,0,0], estrella:0, blinkOn:true, tBlink:0, t:0 };
+
+function azar(semilla){ let s = semilla; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+const rnd = azar(7);
+const ESTRELLAS = Array.from({ length: 70 }, () => ({ x: rnd(), y: rnd(), r: 0.6 + rnd() * 1.6, f: rnd() * 6.28 }));
+const POLVO = Array.from({ length: 90 }, () => ({ a: rnd() * 6.28, d: Math.sqrt(rnd()), r: 0.4 + rnd() * 0.9 }));
+const NUBES = [0, 1, 2, 3].map(i => Array.from({ length: 4 }, (_, k) => ({
+  a: i * Math.PI / 2 + k * 1.7 + rnd() * 0.6, d: 0.12 + rnd() * 0.5, r: 0.38 + rnd() * 0.32
+})));
+
+function hexRgb(h){ const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+
+function ajustarCanvas(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = canvas.clientWidth;
+  if (canvas.width !== Math.round(w * dpr)) { canvas.width = canvas.height = Math.round(w * dpr); }
+}
+
+function dibujar(ts){
+  requestAnimationFrame(dibujar);
+  if ($('#pantallaControl').hidden) { vis.t = ts; return; }
+  const dt = Math.min(0.05, (ts - (vis.t || ts)) / 1000); vis.t = ts;
+  ajustarCanvas();
+  const W = canvas.width, C = W / 2, R = W * 0.46;
+  const on = !!estado.pwr;
+
+  // Motor con arranque suave (como el firmware)
+  const vObj = on && estado.mot ? VEL_DISCO[estado.mlv] : 0;
+  vis.vel += (vObj - vis.vel) * Math.min(1, dt * 2.2);
+  vis.ang += vis.vel * dt;
+
+  // LEDs con fundido
+  const mascara = on ? (estado.auto ? estado.step : estado.msk) : 0;
+  for (let i = 0; i < 4; i++) {
+    const obj = (mascara & (1 << i)) ? Math.max(0.06, estado.lbr / 255) : 0;
+    vis.led[i] += (obj - vis.led[i]) * Math.min(1, dt * 4);
+  }
+
+  // Láser con parpadeo
+  if (on && estado.las && estado.lbl > 0) {
+    if (ts - vis.tBlink >= PERIODO_BLINK[estado.lbl]) { vis.tBlink = ts; vis.blinkOn = !vis.blinkOn; }
+  } else vis.blinkOn = true;
+  const eObj = on && estado.las && vis.blinkOn ? Math.max(0.12, estado.lsb / 255) : 0;
+  vis.estrella += (eObj - vis.estrella) * Math.min(1, dt * (estado.lbl >= 3 ? 30 : 10));
+
+  ctx.clearRect(0, 0, W, W);
+
+  // Disco
+  ctx.save();
+  ctx.beginPath(); ctx.arc(C, C, R, 0, Math.PI * 2); ctx.clip();
+  const fondo = ctx.createRadialGradient(C, C, R * 0.1, C, C, R);
+  fondo.addColorStop(0, '#120f33'); fondo.addColorStop(1, '#06051a');
+  ctx.fillStyle = fondo; ctx.fillRect(0, 0, W, W);
+
+  ctx.translate(C, C); ctx.rotate(vis.ang);
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 4; i++) {
+    const a = vis.led[i]; if (a < 0.01) continue;
+    const [r, g, b] = hexRgb(colores[i]);
+    for (const n of NUBES[i]) {
+      const x = Math.cos(n.a) * n.d * R, y = Math.sin(n.a) * n.d * R, rr = n.r * R;
+      const gr = ctx.createRadialGradient(x, y, 0, x, y, rr);
+      gr.addColorStop(0, `rgba(${r},${g},${b},${0.7 * a})`);
+      gr.addColorStop(0.5, `rgba(${r},${g},${b},${0.3 * a})`);
+      gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // Polvo del disco: deja ver el giro
+  const luz = Math.max(...vis.led);
+  if (luz > 0.01) {
+    ctx.fillStyle = `rgba(255,255,255,${0.35 * luz})`;
+    for (const p of POLVO) {
+      ctx.beginPath(); ctx.arc(Math.cos(p.a) * p.d * R * 0.95, Math.sin(p.a) * p.d * R * 0.95, p.r * W / 400, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // Borde del disco
+  ctx.beginPath(); ctx.arc(C, C, R, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,255,255,.10)'; ctx.lineWidth = W / 200; ctx.stroke();
+
+  // Estrellas fijas del láser (no giran)
+  if (vis.estrella > 0.01) {
+    const [r, g, b] = hexRgb(colores[4]);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const s of ESTRELLAS) {
+      const dx = s.x - 0.5, dy = s.y - 0.5;
+      if (dx * dx + dy * dy > 0.19) continue;               // solo dentro del disco
+      const x = s.x * W, y = s.y * W;
+      const tw = estado.lbl === 0 ? 0.8 + 0.2 * Math.sin(ts / 700 + s.f) : 1;
+      const a = vis.estrella * tw, rr = s.r * W / 300;
+      ctx.fillStyle = `rgba(${r},${g},${b},${0.25 * a})`;
+      ctx.beginPath(); ctx.arc(x, y, rr * 2.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+      ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+}
+
+/* =====================================================================
+   ARRANQUE
+   ===================================================================== */
+construirUI();
+render();
+requestAnimationFrame(dibujar);
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
